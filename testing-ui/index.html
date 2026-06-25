@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Dyslexia Platform — Testing UI</title>
+<style>
+  * { box-sizing: border-box; font-family: -apple-system, Segoe UI, Roboto, sans-serif; }
+  body { margin: 0; background: #0f172a; color: #e2e8f0; padding: 20px; }
+  .container { max-width: 900px; margin: 0 auto; }
+  h1 { color: #38bdf8; font-size: 22px; }
+  h2 { color: #7dd3fc; font-size: 16px; margin-top: 24px; border-bottom: 1px solid #334155; padding-bottom: 6px; }
+  .card { background: #1e293b; border-radius: 10px; padding: 16px; margin: 12px 0; border: 1px solid #334155; }
+  .step-num { display: inline-block; background: #38bdf8; color: #0f172a; width: 24px; height: 24px; border-radius: 50%; text-align: center; line-height: 24px; font-weight: bold; margin-right: 8px; }
+  label { display: block; margin: 8px 0 4px; font-size: 13px; color: #94a3b8; }
+  input, select, textarea { width: 100%; padding: 8px; background: #0f172a; border: 1px solid #334155; border-radius: 6px; color: #e2e8f0; font-size: 14px; }
+  button { background: #38bdf8; color: #0f172a; border: none; padding: 10px 16px; border-radius: 6px; font-weight: bold; cursor: pointer; margin: 6px 4px 6px 0; font-size: 14px; }
+  button:hover { background: #0ea5e9; }
+  button:disabled { background: #475569; cursor: not-allowed; }
+  button.rec { background: #ef4444; color: white; }
+  button.secondary { background: #475569; color: #e2e8f0; }
+  pre { background: #0f172a; padding: 12px; border-radius: 6px; overflow-x: auto; font-size: 12px; max-height: 320px; overflow-y: auto; border: 1px solid #334155; white-space: pre-wrap; }
+  .row { display: flex; gap: 12px; flex-wrap: wrap; }
+  .row > div { flex: 1; min-width: 180px; }
+  .sentence-box { background: #0f172a; padding: 12px; border-radius: 6px; margin: 8px 0; border-left: 3px solid #38bdf8; }
+  .sentence-box .diff { font-size: 11px; color: #38bdf8; font-weight: bold; }
+  .sentence-box .txt { font-size: 18px; margin-top: 4px; font-family: 'Lexend', 'Comic Sans MS', sans-serif; letter-spacing: 0.5px; }
+  .pill { display: inline-block; background: #334155; padding: 2px 8px; border-radius: 12px; font-size: 11px; margin: 2px; }
+  .score-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 6px; }
+  .score-item { background: #0f172a; padding: 6px 10px; border-radius: 6px; font-size: 12px; display: flex; justify-content: space-between; }
+  .score-val { font-weight: bold; }
+  .bar { height: 4px; background: #334155; border-radius: 2px; margin-top: 3px; }
+  .bar-fill { height: 100%; border-radius: 2px; }
+  .status { font-size: 12px; color: #94a3b8; margin-top: 6px; }
+  .tabs { display: flex; gap: 6px; margin: 8px 0; }
+  .tab { background: #334155; padding: 6px 12px; border-radius: 6px; cursor: pointer; font-size: 13px; }
+  .tab.active { background: #38bdf8; color: #0f172a; }
+  .ok { color: #4ade80; }
+  .err { color: #f87171; }
+</style>
+</head>
+<body>
+<div class="container">
+  <h1>🧠 Dyslexia Platform — Testing UI</h1>
+  <div class="status">Backend: <input id="apiBase" value="http://localhost:8000" style="width:240px; display:inline; padding:4px;"></div>
+
+  <!-- STEP 1: Profile -->
+  <div class="card">
+    <h2><span class="step-num">1</span>Create Profile</h2>
+    <div class="row">
+      <div>
+        <label>Domain</label>
+        <select id="domain">
+          <option>School</option><option>Art</option><option>Music</option><option>Stories</option>
+          <option>Animals</option><option>Sports</option><option>Movies</option><option>Travel</option>
+          <option>Food</option><option>Games</option><option selected>Space</option><option>Friends</option>
+        </select>
+      </div>
+      <div>
+        <label>Class / Grade</label>
+        <input id="userDetail" value="grade 5">
+      </div>
+      <div>
+        <label>Age Range</label>
+        <input id="ageRange" value="10-11">
+      </div>
+      <div>
+        <label>Language</label>
+        <input id="language" value="en-US">
+      </div>
+    </div>
+    <button onclick="createProfile()">Create Profile</button>
+    <pre id="profileOut">—</pre>
+  </div>
+
+  <!-- STEP 2: Sentences -->
+  <div class="card">
+    <h2><span class="step-num">2</span>Generate Sentences (Bedrock Nova Lite)</h2>
+    <button onclick="generateSentences()">Generate 3 Sentences</button>
+    <div id="sentencesOut"></div>
+    <div class="status">Session ID: <span id="sessionId" class="ok">none</span></div>
+  </div>
+
+  <!-- STEP 3: Voice Input + Score -->
+  <div class="card">
+    <h2><span class="step-num">3</span>Read Aloud & Score</h2>
+    <label>Which sentence are you reading?</label>
+    <select id="difficulty"><option>EASY</option><option>DOMAIN</option><option>HARD</option></select>
+
+    <div class="tabs">
+      <div class="tab active" id="tabUpload" onclick="switchTab('upload')">📁 Upload Audio File</div>
+      <div class="tab" id="tabLive" onclick="switchTab('live')">🎤 Live Recording</div>
+    </div>
+
+    <!-- Upload mode -->
+    <div id="uploadMode">
+      <label>Audio file (wav, mp3, m4a, flac, ogg, webm)</label>
+      <input type="file" id="audioFile" accept="audio/*">
+      <button onclick="uploadAndScore()">Upload → Transcribe → Score</button>
+    </div>
+
+    <!-- Live mode -->
+    <div id="liveMode" style="display:none;">
+      <button class="rec" id="recBtn" onclick="toggleRecord()">● Start Recording</button>
+      <span class="status" id="recStatus">idle</span>
+      <div id="liveWords" class="sentence-box" style="display:none;"></div>
+    </div>
+
+    <div class="status" id="scoreStatus"></div>
+    <div id="transcriptOut"></div>
+    <div id="scoresOut" class="score-grid"></div>
+  </div>
+
+  <!-- STEP 4: Aggregate -->
+  <div class="card">
+    <h2><span class="step-num">4</span>Aggregate & Focus Selection</h2>
+    <div class="status">Score all 3 sentences first, then aggregate.</div>
+    <button onclick="aggregate()">Aggregate + Select Focus (Bedrock)</button>
+    <div id="focusOut"></div>
+    <div id="aggScoresOut" class="score-grid"></div>
+  </div>
+
+  <!-- STEP 5: Progression + Next Plan -->
+  <div class="card">
+    <h2><span class="step-num">5</span>Progression & Agent Next-Plan</h2>
+    <button onclick="getProgression()">Get Progression</button>
+    <button onclick="getNextPlan()" class="secondary">Get Next-Session Plan (Agent)</button>
+    <pre id="progressionOut">—</pre>
+  </div>
+</div>
+
+<script src="app.js"></script>
+</body>
+</html>

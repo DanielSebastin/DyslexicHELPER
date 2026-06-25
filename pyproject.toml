@@ -1,0 +1,14 @@
+[project]
+name = "dyslexia-platform"
+version = "0.1.0"
+description = "Voice-First Dyslexia Assessment & Training Platform - Backend"
+requires-python = ">=3.11"
+readme = "README.md"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+asyncio_mode = "auto"
+addopts = "-v --tb=short"
+
+[tool.hypothesis]
+database_backend = "directory"
