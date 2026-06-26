@@ -182,3 +182,213 @@ async function getNextPlan() {
   try { show("progressionOut", await apiCall("GET", "/api/v1/next-plan")); }
   catch (e) { show("progressionOut", "ERROR (agent may not have processed yet): " + e.message); }
 }
+
+
+// ---- STEP 6: Level Agent ----
+let LEVEL_ID = null;
+
+async function generateLevel() {
+  document.getElementById("lessonsOut").innerHTML = "<div class='status'>Calling Level Agent (Bedrock)...</div>";
+  try {
+    const out = await apiCall("POST", "/api/v1/training/levels/generate", {});
+    LEVEL_ID = out.level_id;
+    document.getElementById("levelId").textContent = LEVEL_ID + (out.reused ? " (reused)" : "");
+    let html = "<div class='status'>Focus: " +
+      out.focus_parameters.map(f => `<span class="pill" style="background:#38bdf8;color:#0f172a">${f}</span>`).join("") +
+      "</div><div class='status' style='margin-top:8px;'>Lessons:</div>";
+    out.lessons.forEach((l, i) => {
+      html += `<div class="sentence-box"><div class="diff">LESSON ${i}</div><div class="txt">${l}</div></div>`;
+    });
+    document.getElementById("lessonsOut").innerHTML = html;
+  } catch (e) {
+    document.getElementById("lessonsOut").innerHTML = "<div class='err'>ERROR: " + e.message + "</div>";
+  }
+}
+
+// ---- STEP 7: Exercises ----
+async function generateExercises() {
+  if (!LEVEL_ID) { alert("Generate a level first (Step 6)"); return; }
+  const idx = document.getElementById("lessonIndex").value;
+  document.getElementById("exercisesOut").innerHTML = "<div class='status'>Generating exercises (Bedrock)...</div>";
+  try {
+    const out = await apiCall("POST", `/api/v1/training/exercises/generate/${LEVEL_ID}/${idx}`, {});
+    renderExercises(out);
+  } catch (e) {
+    document.getElementById("exercisesOut").innerHTML = "<div class='err'>ERROR: " + e.message + "</div>";
+  }
+}
+
+function renderExercises(out) {
+  let html = `<div class='status'>Lesson: <b>${out.lesson_name}</b></div>`;
+  out.exercises.forEach((ex, i) => {
+    const word = ex.content.target_word || ex.content.expected_response || "";
+    html += `
+      <div class="sentence-box">
+        <div class="diff">${ex.type} · ${ex.difficulty.toUpperCase()} · target: ${ex.target_parameter}</div>
+        <div class="status" style="margin:4px 0;">${ex.content.instruction || ""}</div>
+        <div class="txt">${word}</div>
+        <div class="status" style="font-style:italic;margin-top:4px;">${ex.rationale || ""}</div>
+        <div style="margin-top:8px;">
+          <input type="file" id="exFile_${ex.exercise_id}" accept="audio/*" style="width:auto;display:inline;">
+          <button onclick="evaluateExercise('${ex.exercise_id}')">Evaluate (upload)</button>
+          <button class="rec" onclick="recordExercise('${ex.exercise_id}')" id="exRec_${ex.exercise_id}">🎤 Record</button>
+        </div>
+        <div id="exResult_${ex.exercise_id}" class="status"></div>
+      </div>`;
+  });
+  document.getElementById("exercisesOut").innerHTML = html;
+}
+
+async function evaluateExercise(exId) {
+  const fileInput = document.getElementById("exFile_" + exId);
+  if (!fileInput.files.length) { alert("Choose an audio file for this exercise"); return; }
+  document.getElementById("exResult_" + exId).textContent = "Transcribing + scoring...";
+  try {
+    const fd = new FormData();
+    fd.append("file", fileInput.files[0]);
+    const out = await apiCall("POST", `/api/v1/training/exercises/evaluate/${exId}`, fd, true);
+    renderExResult(exId, out);
+  } catch (e) {
+    document.getElementById("exResult_" + exId).innerHTML = "<span class='err'>ERROR: " + e.message + "</span>";
+  }
+}
+
+// Live record for an exercise
+let exRecorders = {};
+async function recordExercise(exId) {
+  const btn = document.getElementById("exRec_" + exId);
+  if (!exRecorders[exId] || !exRecorders[exId].recording) {
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    const chunks = [];
+    const mr = new MediaRecorder(stream, { mimeType: "audio/webm" });
+    mr.ondataavailable = e => chunks.push(e.data);
+    mr.onstop = async () => {
+      const file = new File([new Blob(chunks, { type: "audio/webm" })], "ex.webm", { type: "audio/webm" });
+      document.getElementById("exResult_" + exId).textContent = "Transcribing + scoring...";
+      try {
+        const fd = new FormData();
+        fd.append("file", file);
+        const out = await apiCall("POST", `/api/v1/training/exercises/evaluate/${exId}`, fd, true);
+        renderExResult(exId, out);
+      } catch (e) {
+        document.getElementById("exResult_" + exId).innerHTML = "<span class='err'>ERROR: " + e.message + "</span>";
+      }
+    };
+    mr.start();
+    exRecorders[exId] = { mr, stream, recording: true };
+    btn.textContent = "■ Stop";
+  } else {
+    const r = exRecorders[exId];
+    r.mr.stop();
+    r.stream.getTracks().forEach(t => t.stop());
+    r.recording = false;
+    btn.textContent = "🎤 Record";
+  }
+}
+
+function renderExResult(exId, out) {
+  let html = `<span class="ok">✓ scored</span> | you said: "<b>${out.transcript || "(empty)"}</b>" | expected: "${out.expected_text}"<br>`;
+  Object.entries(out.focus_param_scores).forEach(([k, v]) => {
+    const color = v < 0.4 ? "#f87171" : v < 0.6 ? "#fbbf24" : "#4ade80";
+    html += `<span class="pill" style="background:${color};color:#0f172a">${k}: ${v.toFixed(2)}</span>`;
+  });
+  html += `<br><span class="status">next difficulty: ${JSON.stringify(out.suggested_next_difficulty)}</span>`;
+  document.getElementById("exResult_" + exId).innerHTML = html;
+}
+
+// ---- STEP 8: Complete lesson / level ----
+async function completeLesson() {
+  if (!LEVEL_ID) { alert("Generate a level first"); return; }
+  const idx = document.getElementById("lessonIndex").value;
+  document.getElementById("completeOut").innerHTML = "<div class='status'>Averaging + updating master scores...</div>";
+  try {
+    const out = await apiCall("POST", `/api/v1/training/lessons/complete/${LEVEL_ID}/${idx}`, {});
+    let html = `<div class='ok'>✓ Lesson ${idx} complete. Next lesson: ${out.next_lesson_index}. Level done: ${out.level_completed}</div>`;
+    html += "<div class='status'>Lesson averages:</div>";
+    Object.entries(out.lesson_averages).forEach(([k, v]) => {
+      html += `<span class="pill">${k}: ${v.toFixed(2)}</span>`;
+    });
+    document.getElementById("completeOut").innerHTML = html;
+    const grid = document.getElementById("masterScoresOut");
+    grid.innerHTML = "<div class='status' style='grid-column:1/-1;'>Updated master 15 parameters:</div>";
+    Object.entries(out.updated_master_scores).forEach(([k, v]) => grid.appendChild(scoreItem(k, v)));
+  } catch (e) {
+    document.getElementById("completeOut").innerHTML = "<div class='err'>ERROR: " + e.message + "</div>";
+  }
+}
+
+async function completeLevel() {
+  if (!LEVEL_ID) { alert("Generate a level first"); return; }
+  try {
+    const out = await apiCall("POST", `/api/v1/training/levels/complete/${LEVEL_ID}`, {});
+    document.getElementById("completeOut").innerHTML =
+      `<div class='ok'>✓ Level complete. Next level: ${out.next_level_id}. Next action: ${out.next_action}</div>`;
+    LEVEL_ID = null;
+    document.getElementById("levelId").textContent = "none (start new assessment)";
+  } catch (e) {
+    document.getElementById("completeOut").innerHTML = "<div class='err'>ERROR: " + e.message + "</div>";
+  }
+}
+
+
+// ---- STEP 7B: PDF Material (Textract) ----
+let MATERIAL_ID = null;
+
+async function uploadPdf() {
+  const fileInput = document.getElementById("pdfFile");
+  if (!fileInput.files.length) { alert("Choose a PDF file"); return; }
+  document.getElementById("materialOut").innerHTML =
+    "<div class='status'>Uploading + running Textract (can take 10-60s)...</div>";
+  try {
+    const fd = new FormData();
+    fd.append("file", fileInput.files[0]);
+    const out = await apiCall("POST", "/api/v1/training/materials/upload", fd, true);
+    MATERIAL_ID = out.material_id;
+    document.getElementById("materialId").textContent = MATERIAL_ID;
+    document.getElementById("materialOut").innerHTML =
+      `<div class='ok'>✓ ${out.filename} — status: ${out.status}, chunks: ${out.num_chunks}</div>
+       <div class='sentence-box'><div class='diff'>EXTRACTED PREVIEW</div><div class='status'>${out.preview}...</div></div>`;
+    loadChunks();
+  } catch (e) {
+    document.getElementById("materialOut").innerHTML = "<div class='err'>ERROR: " + e.message + "</div>";
+  }
+}
+
+async function loadChunks() {
+  if (!MATERIAL_ID) return;
+  try {
+    const out = await apiCall("GET", `/api/v1/training/materials/${MATERIAL_ID}`);
+    let html = "<div class='status'>Chunks (click to generate grounded exercises — needs an active level from Step 6):</div>";
+    out.chunks.forEach(c => {
+      html += `<div class="sentence-box">
+        <div class="diff">CHUNK ${c.index}</div>
+        <div class="status">${c.preview}...</div>
+        <button onclick="generateFromMaterial(${c.index})">Generate Exercises from this chunk</button>
+      </div>`;
+    });
+    document.getElementById("chunksOut").innerHTML = html;
+  } catch (e) {
+    document.getElementById("chunksOut").innerHTML = "<div class='err'>ERROR: " + e.message + "</div>";
+  }
+}
+
+async function generateFromMaterial(chunkIndex) {
+  if (!MATERIAL_ID) { alert("Upload a PDF first"); return; }
+  document.getElementById("exercisesOut").innerHTML =
+    "<div class='status'>Generating grounded exercises from chunk " + chunkIndex + " (Bedrock)...</div>";
+  try {
+    const out = await apiCall(
+      "POST",
+      `/api/v1/training/exercises/generate-from-material/${MATERIAL_ID}/${chunkIndex}`,
+      {}
+    );
+    // Reuse the same exercise renderer from Step 7
+    renderExercises(out);
+    document.getElementById("exercisesOut").insertAdjacentHTML(
+      "afterbegin",
+      `<div class='ok'>✓ Exercises grounded in PDF chunk ${chunkIndex} (lesson: ${out.lesson_name})</div>`
+    );
+  } catch (e) {
+    document.getElementById("exercisesOut").innerHTML = "<div class='err'>ERROR: " + e.message + "</div>";
+  }
+}

@@ -240,3 +240,97 @@ class CustomVocabulary(Base):
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
     )
+
+
+class Level(Base):
+    """A training level — contains LLM-generated lesson names targeting focus params."""
+
+    __tablename__ = "levels"
+
+    level_pk: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), primary_key=True, default=uuid.uuid4
+    )
+    level_id: Mapped[str] = mapped_column(String(50), nullable=False)
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.user_id"), nullable=False
+    )
+    focus_parameters: Mapped[dict] = mapped_column(JSONB, nullable=False)
+    lessons: Mapped[dict] = mapped_column(JSONB, nullable=False)  # list of names
+    current_lesson_index: Mapped[int] = mapped_column(Integer, default=0)
+    completed: Mapped[bool] = mapped_column(Boolean, default=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+
+
+class Exercise(Base):
+    """A single generated exercise within a lesson."""
+
+    __tablename__ = "exercises"
+
+    exercise_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), primary_key=True, default=uuid.uuid4
+    )
+    level_id: Mapped[str] = mapped_column(String(50), nullable=False)
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.user_id"), nullable=False
+    )
+    lesson_name: Mapped[str] = mapped_column(String(255), nullable=False)
+    lesson_index: Mapped[int] = mapped_column(Integer, nullable=False)
+    exercise_index: Mapped[int] = mapped_column(Integer, nullable=False)
+    exercise_type: Mapped[str] = mapped_column(String(50), nullable=False)
+    difficulty: Mapped[str] = mapped_column(String(10), nullable=False)
+    target_parameter: Mapped[str] = mapped_column(String(50), nullable=False)
+    content: Mapped[dict] = mapped_column(JSONB, nullable=False)
+    rationale: Mapped[str | None] = mapped_column(Text, nullable=True)
+    status: Mapped[str] = mapped_column(String(20), default="pending")
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+
+
+class ExerciseHistory(Base):
+    """Per-exercise voice-evaluation result (focus parameter scores)."""
+
+    __tablename__ = "exercise_history"
+
+    history_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), primary_key=True, default=uuid.uuid4
+    )
+    exercise_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("exercises.exercise_id"), nullable=False
+    )
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.user_id"), nullable=False
+    )
+    level_id: Mapped[str] = mapped_column(String(50), nullable=False)
+    lesson_index: Mapped[int] = mapped_column(Integer, nullable=False)
+    transcript: Mapped[str | None] = mapped_column(Text, nullable=True)
+    raw_metrics: Mapped[dict | None] = mapped_column(JSONB, nullable=True)
+    focus_param_scores: Mapped[dict | None] = mapped_column(JSONB, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+
+
+class LearningMaterial(Base):
+    """An uploaded PDF whose text is extracted (Textract) for grounded exercises."""
+
+    __tablename__ = "learning_materials"
+
+    material_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), primary_key=True, default=uuid.uuid4
+    )
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.user_id"), nullable=False
+    )
+    filename: Mapped[str] = mapped_column(String(255), nullable=False)
+    s3_key: Mapped[str] = mapped_column(String(512), nullable=False)
+    status: Mapped[str] = mapped_column(
+        String(20), nullable=False, default="PENDING"  # PENDING|READY|FAILED
+    )
+    full_text: Mapped[str | None] = mapped_column(Text, nullable=True)
+    chunks: Mapped[dict | None] = mapped_column(JSONB, nullable=True)  # list[str]
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )

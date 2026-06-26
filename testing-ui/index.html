@@ -127,6 +127,43 @@
     <button onclick="getNextPlan()" class="secondary">Get Next-Session Plan (Agent)</button>
     <pre id="progressionOut">—</pre>
   </div>
+
+  <!-- STEP 6: Level Agent -->
+  <div class="card">
+    <h2><span class="step-num">6</span>Generate Level (Level Agent → lesson names)</h2>
+    <button onclick="generateLevel()">Generate Level Lessons (Bedrock)</button>
+    <div class="status">Level: <span id="levelId" class="ok">none</span></div>
+    <div id="lessonsOut"></div>
+  </div>
+
+  <!-- STEP 7: Exercises -->
+  <div class="card">
+    <h2><span class="step-num">7</span>Generate & Do Exercises</h2>
+    <label>Lesson index (0 = first lesson)</label>
+    <input id="lessonIndex" type="number" value="0" style="width:100px;">
+    <button onclick="generateExercises()">Generate Exercises (Bedrock)</button>
+    <div id="exercisesOut"></div>
+  </div>
+
+  <!-- STEP 7B: PDF Material -->
+  <div class="card">
+    <h2><span class="step-num">7B</span>PDF Learning Material (Textract → grounded exercises)</h2>
+    <label>Upload a PDF (textbook page, worksheet)</label>
+    <input type="file" id="pdfFile" accept="application/pdf">
+    <button onclick="uploadPdf()">Upload → Textract → Chunk</button>
+    <div class="status">Material: <span id="materialId" class="ok">none</span></div>
+    <div id="materialOut"></div>
+    <div id="chunksOut"></div>
+  </div>
+
+  <!-- STEP 8: Complete Lesson / Level -->
+  <div class="card">
+    <h2><span class="step-num">8</span>Complete Lesson / Level</h2>
+    <button onclick="completeLesson()">Complete Lesson (avg → update master 15)</button>
+    <button onclick="completeLevel()" class="secondary">Complete Level (→ new assessment)</button>
+    <div id="completeOut"></div>
+    <div id="masterScoresOut" class="score-grid"></div>
+  </div>
 </div>
 
 <script src="app.js"></script>

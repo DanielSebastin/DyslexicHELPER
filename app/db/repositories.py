@@ -323,3 +323,266 @@ class DomainRepository:
             select(Domain).where(Domain.name == name)
         )
         return result.scalar_one_or_none()
+
+
+class TrainingRepository:
+    """Data access for levels, exercises, and exercise history."""
+
+    def __init__(self, session: AsyncSession):
+        self.session = session
+
+    # --- Levels ---
+
+    async def create_level(
+        self, user_id: uuid.UUID, level_id: str, focus_parameters: list, lessons: list
+    ):
+        from app.db.models import Level
+
+        level = Level(
+            user_id=user_id,
+            level_id=level_id,
+            focus_parameters=focus_parameters,
+            lessons=lessons,
+            current_lesson_index=0,
+            completed=False,
+        )
+        self.session.add(level)
+        await self.session.commit()
+        await self.session.refresh(level)
+        return level
+
+    async def get_current_level(self, user_id: uuid.UUID):
+        from app.db.models import Level
+
+        result = await self.session.execute(
+            select(Level)
+            .where(Level.user_id == user_id, Level.completed == False)  # noqa: E712
+            .order_by(Level.created_at.desc())
+            .limit(1)
+        )
+        return result.scalar_one_or_none()
+
+    async def get_level(self, user_id: uuid.UUID, level_id: str):
+        from app.db.models import Level
+
+        result = await self.session.execute(
+            select(Level).where(
+                Level.user_id == user_id, Level.level_id == level_id
+            )
+        )
+        return result.scalar_one_or_none()
+
+    async def advance_lesson(self, user_id: uuid.UUID, level_id: str) -> int:
+        from app.db.models import Level
+
+        level = await self.get_level(user_id, level_id)
+        if level is None:
+            return -1
+        level.current_lesson_index += 1
+        if level.current_lesson_index >= len(level.lessons):
+            level.completed = True
+        await self.session.commit()
+        return level.current_lesson_index
+
+    async def complete_level(self, user_id: uuid.UUID, level_id: str) -> None:
+        from app.db.models import Level
+
+        level = await self.get_level(user_id, level_id)
+        if level:
+            level.completed = True
+            await self.session.commit()
+
+    # --- Exercises ---
+
+    async def create_exercises(
+        self,
+        user_id: uuid.UUID,
+        level_id: str,
+        lesson_name: str,
+        lesson_index: int,
+        exercises: list[dict],
+    ) -> list:
+        from app.db.models import Exercise
+
+        created = []
+        for i, ex in enumerate(exercises):
+            exercise = Exercise(
+                user_id=user_id,
+                level_id=level_id,
+                lesson_name=lesson_name,
+                lesson_index=lesson_index,
+                exercise_index=i,
+                exercise_type=ex.get("type", "unknown"),
+                difficulty=ex.get("difficulty", "medium"),
+                target_parameter=ex.get("target_parameter", ""),
+                content=ex.get("content", {}),
+                rationale=ex.get("rationale", ""),
+                status="pending",
+            )
+            self.session.add(exercise)
+            created.append(exercise)
+        await self.session.commit()
+        for e in created:
+            await self.session.refresh(e)
+        return created
+
+    async def get_exercises(
+        self, user_id: uuid.UUID, level_id: str, lesson_index: int
+    ) -> list:
+        from app.db.models import Exercise
+
+        result = await self.session.execute(
+            select(Exercise)
+            .where(
+                Exercise.user_id == user_id,
+                Exercise.level_id == level_id,
+                Exercise.lesson_index == lesson_index,
+            )
+            .order_by(Exercise.exercise_index)
+        )
+        return list(result.scalars().all())
+
+    async def get_exercise(self, exercise_id: uuid.UUID):
+        from app.db.models import Exercise
+
+        result = await self.session.execute(
+            select(Exercise).where(Exercise.exercise_id == exercise_id)
+        )
+        return result.scalar_one_or_none()
+
+    async def mark_exercise_completed(self, exercise_id: uuid.UUID) -> None:
+        from app.db.models import Exercise
+
+        await self.session.execute(
+            update(Exercise)
+            .where(Exercise.exercise_id == exercise_id)
+            .values(status="completed")
+        )
+        await self.session.commit()
+
+    # --- Exercise History ---
+
+    async def add_exercise_history(
+        self,
+        exercise_id: uuid.UUID,
+        user_id: uuid.UUID,
+        level_id: str,
+        lesson_index: int,
+        transcript: str,
+        raw_metrics: dict,
+        focus_param_scores: dict,
+    ):
+        from app.db.models import ExerciseHistory
+
+        hist = ExerciseHistory(
+            exercise_id=exercise_id,
+            user_id=user_id,
+            level_id=level_id,
+            lesson_index=lesson_index,
+            transcript=transcript,
+            raw_metrics=raw_metrics,
+            focus_param_scores=focus_param_scores,
+        )
+        self.session.add(hist)
+        await self.session.commit()
+        await self.session.refresh(hist)
+        return hist
+
+    async def get_lesson_history(
+        self, user_id: uuid.UUID, level_id: str, lesson_index: int
+    ) -> list:
+        from app.db.models import ExerciseHistory
+
+        result = await self.session.execute(
+            select(ExerciseHistory)
+            .where(
+                ExerciseHistory.user_id == user_id,
+                ExerciseHistory.level_id == level_id,
+                ExerciseHistory.lesson_index == lesson_index,
+            )
+            .order_by(ExerciseHistory.created_at)
+        )
+        return list(result.scalars().all())
+
+    async def get_param_history(
+        self, user_id: uuid.UUID, level_id: str, param: str
+    ) -> list[float]:
+        """Get the trend of a focus parameter across all exercises in the level."""
+        from app.db.models import ExerciseHistory
+
+        result = await self.session.execute(
+            select(ExerciseHistory)
+            .where(
+                ExerciseHistory.user_id == user_id,
+                ExerciseHistory.level_id == level_id,
+            )
+            .order_by(ExerciseHistory.created_at)
+        )
+        rows = result.scalars().all()
+        values = []
+        for r in rows:
+            if r.focus_param_scores and param in r.focus_param_scores:
+                values.append(r.focus_param_scores[param])
+        return values
+
+
+class MaterialRepository:
+    """Data access for uploaded learning materials (PDFs)."""
+
+    def __init__(self, session: AsyncSession):
+        self.session = session
+
+    async def create_material(
+        self, user_id: uuid.UUID, filename: str, s3_key: str
+    ):
+        from app.db.models import LearningMaterial
+
+        material = LearningMaterial(
+            user_id=user_id, filename=filename, s3_key=s3_key, status="PENDING"
+        )
+        self.session.add(material)
+        await self.session.commit()
+        await self.session.refresh(material)
+        return material
+
+    async def set_extracted(
+        self, material_id: uuid.UUID, full_text: str, chunks: list[str]
+    ) -> None:
+        from app.db.models import LearningMaterial
+
+        await self.session.execute(
+            update(LearningMaterial)
+            .where(LearningMaterial.material_id == material_id)
+            .values(full_text=full_text, chunks=chunks, status="READY")
+        )
+        await self.session.commit()
+
+    async def set_failed(self, material_id: uuid.UUID) -> None:
+        from app.db.models import LearningMaterial
+
+        await self.session.execute(
+            update(LearningMaterial)
+            .where(LearningMaterial.material_id == material_id)
+            .values(status="FAILED")
+        )
+        await self.session.commit()
+
+    async def get_material(self, material_id: uuid.UUID):
+        from app.db.models import LearningMaterial
+
+        result = await self.session.execute(
+            select(LearningMaterial).where(
+                LearningMaterial.material_id == material_id
+            )
+        )
+        return result.scalar_one_or_none()
+
+    async def list_materials(self, user_id: uuid.UUID) -> list:
+        from app.db.models import LearningMaterial
+
+        result = await self.session.execute(
+            select(LearningMaterial)
+            .where(LearningMaterial.user_id == user_id)
+            .order_by(LearningMaterial.created_at.desc())
+        )
+        return list(result.scalars().all())

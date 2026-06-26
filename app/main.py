@@ -54,12 +54,13 @@ def create_app() -> FastAPI:
     )
 
     # Register routers
-    from app.api.routers import profile, assessment, streaming, progression
+    from app.api.routers import profile, assessment, streaming, progression, training
 
     app.include_router(profile.router, prefix="/api/v1", tags=["Profile"])
     app.include_router(assessment.router, prefix="/api/v1", tags=["Assessment"])
     app.include_router(streaming.router, prefix="/ws", tags=["Streaming"])
     app.include_router(progression.router, prefix="/api/v1", tags=["Progression"])
+    app.include_router(training.router, prefix="/api/v1", tags=["Training"])
 
     @app.get("/health", tags=["Health"])
     async def health_check():
