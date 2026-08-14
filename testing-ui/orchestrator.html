@@ -1,0 +1,301 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>LexiVox — Agentic Journey</title>
+<style>
+  * { box-sizing: border-box; font-family: -apple-system, Segoe UI, Roboto, sans-serif; }
+  body { margin: 0; background: #0b1220; color: #e2e8f0; padding: 20px; }
+  .container { max-width: 760px; margin: 0 auto; }
+  h1 { color: #38bdf8; font-size: 20px; text-align: center; }
+  h2 { color: #7dd3fc; font-size: 15px; margin: 0 0 10px; }
+  .card { background: #1e293b; border-radius: 12px; padding: 16px; margin: 12px 0; border: 1px solid #334155; }
+  label { display: block; margin: 6px 0 3px; font-size: 12px; color: #94a3b8; }
+  input, select { width: 100%; padding: 8px; background: #0f172a; border: 1px solid #334155; border-radius: 6px; color: #e2e8f0; font-size: 13px; }
+  button { background: #38bdf8; color: #0b1220; border: none; padding: 10px 16px; border-radius: 8px; font-weight: 700; cursor: pointer; margin: 5px 4px 5px 0; font-size: 13px; }
+  button:hover { background: #0ea5e9; }
+  button:disabled { background:#475569; cursor:not-allowed; }
+  button.rec { background: #ef4444; color: #fff; }
+  button.sec { background: #334155; color: #e2e8f0; }
+  pre { background: #0f172a; padding: 10px; border-radius: 8px; overflow:auto; font-size: 11px; max-height: 220px; border: 1px solid #334155; white-space: pre-wrap; }
+  .row { display:flex; gap:10px; flex-wrap:wrap; }
+  .row > div { flex:1; min-width:130px; }
+  .phase-badge { display:inline-block; background:#38bdf8; color:#0b1220; padding:3px 12px; border-radius:999px; font-size:11px; font-weight:700; }
+  .pending { display:inline-block; background:#fbbf24; color:#0b1220; padding:3px 12px; border-radius:999px; font-size:11px; font-weight:700; }
+  .agent-chip { display:inline-block; background:#818cf8; color:#0b1220; padding:2px 8px; border-radius:999px; font-size:10px; font-weight:700; }
+  .status { font-size:12px; color:#94a3b8; margin:5px 0; }
+  .sbox { background:#0f172a; padding:10px; border-radius:8px; margin:6px 0; border-left:3px solid #38bdf8; }
+  .sbox .d { font-size:10px; color:#38bdf8; font-weight:700; }
+  .sbox .t { font-size:16px; margin-top:3px; }
+  .score-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(150px,1fr)); gap:5px; margin-top:8px; }
+  .score-item { background:#0f172a; padding:5px 9px; border-radius:6px; font-size:11px; display:flex; justify-content:space-between; }
+  .ok{color:#4ade80;} .err{color:#f87171;} .warn{color:#fbbf24;}
+  .level-grid { display:grid; grid-template-columns:repeat(4,1fr); gap:10px; }
+  .level-card { background:linear-gradient(135deg,#1e293b,#0f172a); border:1px solid #334155; border-radius:12px; padding:18px 0; text-align:center; cursor:pointer; transition:.15s; }
+  .level-card:hover { border-color:#38bdf8; transform:translateY(-2px); }
+  .level-card .num { font-size:26px; font-weight:800; color:#38bdf8; }
+  .level-card .lbl { font-size:10px; color:#94a3b8; text-transform:uppercase; letter-spacing:.08em; }
+  .lesson-row { display:flex; align-items:center; gap:10px; padding:8px 12px; background:#0f172a; border-radius:8px; margin:5px 0; }
+  .lesson-row.active { border:1px solid #38bdf8; }
+  .lesson-row.done { opacity:.55; }
+  .dot { width:10px; height:10px; border-radius:50%; background:#475569; }
+  .dot.active { background:#38bdf8; } .dot.done { background:#4ade80; }
+  .ex-card { background:#0f172a; border:1px solid #334155; border-radius:10px; padding:14px; margin-top:8px; }
+  .ex-card .word { font-size:24px; font-weight:800; margin:8px 0; }
+  .diffpill { font-size:10px; padding:2px 8px; border-radius:999px; font-weight:700; }
+  .diffpill.easy{background:#4ade80;color:#0b1220;} .diffpill.medium{background:#fbbf24;color:#0b1220;} .diffpill.hard{background:#f87171;color:#0b1220;}
+  .progress-bar { height:6px; background:#334155; border-radius:3px; overflow:hidden; margin-top:6px;}
+  .progress-fill { height:100%; background:linear-gradient(90deg,#38bdf8,#818cf8); }
+  .focus-chip { display:inline-block; background:#38bdf8; color:#0b1220; padding:2px 10px; border-radius:999px; font-size:11px; margin:2px; font-weight:700;}
+</style>
+</head>
+<body>
+<div class="container">
+  <h1>🧠 LexiVox — Agentic Learning Journey</h1>
+  <div class="status" style="text-align:center;">Backend: <input id="apiBase" value="http://localhost:8000" style="width:200px;display:inline;padding:3px;"></div>
+
+  <!-- STATUS BAR -->
+  <div class="card">
+    <div>Phase <span class="phase-badge" id="sPhase">—</span>
+      &nbsp; Waiting: <span class="pending" id="sPending">—</span>
+      &nbsp; Agent: <span class="agent-chip" id="sAgent">—</span></div>
+    <div class="status">Level <b id="sLevel">—</b> · Lesson <b id="sLesson">—</b> · Exercise <b id="sExercise">—</b>
+      <button class="sec" style="float:right;padding:4px 10px;" onclick="refreshState()">↻ Refresh</button></div>
+    <div id="focusBar"></div>
+  </div>
+
+  <!-- STEP 1: PROFILE -->
+  <div class="card" id="cardProfile">
+    <h2>① Tell us about you</h2>
+    <div class="row">
+      <div><label>Domain</label><select id="jDomain">
+        <option>School</option><option>Art</option><option>Music</option><option>Stories</option>
+        <option>Animals</option><option>Sports</option><option>Movies</option><option>Travel</option>
+        <option>Food</option><option>Games</option><option selected>Space</option><option>Friends</option>
+      </select></div>
+      <div><label>Grade</label><input id="jGrade" value="grade 5"></div>
+      <div><label>Age</label><input id="jAge" type="number" value="10"></div>
+      <div><label>Language</label><input id="jLang" value="en-US"></div>
+    </div>
+    <button onclick="startJourney()">Start Journey →</button>
+  </div>
+
+  <!-- STEP 2: ASSESSMENT SENTENCES -->
+  <div class="card" id="cardSentences" style="display:none;">
+    <h2>② Read these aloud (assessment)</h2>
+    <div id="jSentences"></div>
+  </div>
+
+  <!-- AUDIO SUBMIT (shared) -->
+  <div class="card" id="cardAudio" style="display:none;">
+    <h2 id="audioTitle">Record</h2>
+    <div class="row">
+      <div style="flex:2;"><input type="file" id="jAudioFile" accept="audio/*"></div>
+      <div><button onclick="submitAudio()">Upload &amp; Score</button></div>
+      <div><button class="rec" id="jRecBtn" onclick="toggleRec()">🎤 Record</button></div>
+    </div>
+    <div class="status" id="audioStatus"></div>
+  </div>
+
+  <!-- STEP 3: SCORES -->
+  <div class="card" id="cardScores" style="display:none;">
+    <h2>③ Your Cognitive Profile (15 parameters)</h2>
+    <div class="score-grid" id="jScores"></div>
+  </div>
+
+  <!-- STEP 4: LEVEL SELECTION -->
+  <div class="card" id="cardLevels" style="display:none;">
+    <h2>④ Choose a Level <span class="status">(agent tunes difficulty &amp; content adaptively)</span></h2>
+    <div class="level-grid" id="jLevels"></div>
+  </div>
+
+  <!-- STEP 5: LESSONS in current level -->
+  <div class="card" id="cardLessons" style="display:none;">
+    <h2>⑤ Lessons in Level <span id="lvlNum"></span></h2>
+    <div id="jLessons"></div>
+  </div>
+
+  <!-- STEP 6: CURRENT EXERCISE -->
+  <div class="card" id="cardExercise" style="display:none;">
+    <h2>⑥ Current Exercise <span id="exProgress" class="status"></span></h2>
+    <div id="jExercise"></div>
+  </div>
+
+  <!-- META -->
+  <div class="card">
+    <h2>🧠 Agent Meta-Decision</h2>
+    <button class="sec" onclick="metaDecide()">Ask the orchestrator what to do next</button>
+    <pre id="metaOut" style="display:none;"></pre>
+  </div>
+
+  <!-- RAW -->
+  <details><summary class="status">Raw state (debug)</summary><pre id="rawState">—</pre></details>
+</div>
+
+<script>
+const api = () => document.getElementById("apiBase").value.replace(/\/$/, "");
+const H = { "Authorization": "Bearer dev-token" };
+let S = null;
+
+const LEVEL_LABELS = ["Starter","Explorer","Builder","Adventurer","Achiever","Expert","Master","Legend"];
+
+async function call(method, path, body, form=false) {
+  const o = { method, headers: {...H} };
+  if (body && !form) { o.headers["Content-Type"]="application/json"; o.body=JSON.stringify(body); }
+  else if (body && form) o.body = body;
+  const r = await fetch(api()+path, o);
+  const t = await r.text(); let j; try{j=JSON.parse(t);}catch{j=t;}
+  if (!r.ok) throw new Error(typeof j==="object"?JSON.stringify(j):j);
+  return j;
+}
+
+function render(state) {
+  S = state;
+  document.getElementById("sPhase").textContent = state.phase || "—";
+  document.getElementById("sPending").textContent = state.pending_input || "none";
+  document.getElementById("sAgent").textContent = state.last_agent || "—";
+  document.getElementById("sLevel").textContent = state.level_id ?? "—";
+  document.getElementById("sLesson").textContent = state.lesson_index ?? "—";
+  document.getElementById("sExercise").textContent = state.exercise_index ?? "—";
+  document.getElementById("rawState").textContent = JSON.stringify(state, null, 2);
+
+  // focus chips
+  const fb = document.getElementById("focusBar");
+  if (state.focus_parameters && state.focus_parameters.length) {
+    fb.innerHTML = "<span class='status'>Focus: </span>" +
+      state.focus_parameters.map(f=>`<span class="focus-chip">${f}</span>`).join("");
+  } else fb.innerHTML = "";
+
+  // sentences
+  const cs = document.getElementById("cardSentences");
+  if (state.sentences && state.sentences.length) {
+    cs.style.display="block";
+    document.getElementById("jSentences").innerHTML = state.sentences.map(s=>{
+      const done=(state.sentences_scored||[]).includes(s.difficulty);
+      return `<div class="sbox"><div class="d">${s.difficulty} ${done?"✅":""}</div><div class="t">${s.text}</div></div>`;
+    }).join("");
+  } else cs.style.display="none";
+
+  // audio card
+  const ca = document.getElementById("cardAudio");
+  if (state.pending_input && state.pending_input.indexOf("read")>=0) {
+    ca.style.display="block";
+    let title="Record";
+    if (state.pending_input.startsWith("read_") && state.pending_input!=="read_exercise")
+      title = `Read the ${state.pending_input.replace("read_","")} sentence aloud`;
+    else if (state.pending_input==="read_exercise") title="Read the exercise aloud";
+    else if (state.pending_input==="re_read_exercise") title="⚠️ Please re-read (audio too short/empty)";
+    document.getElementById("audioTitle").textContent = title;
+  } else ca.style.display="none";
+
+  // scores
+  const csc = document.getElementById("cardScores");
+  if (state.aggregated_scores) {
+    csc.style.display="block";
+    document.getElementById("jScores").innerHTML = Object.entries(state.aggregated_scores).map(([k,v])=>{
+      const c = v<0.4?"#f87171":v<0.6?"#fbbf24":"#4ade80";
+      return `<div class="score-item"><span>${k}</span><span style="color:${c};font-weight:700">${(+v).toFixed(2)}</span></div>`;
+    }).join("");
+  } else csc.style.display="none";
+
+  // level selection
+  const cl = document.getElementById("cardLevels");
+  if (state.pending_input==="select_level") {
+    cl.style.display="block";
+    document.getElementById("jLevels").innerHTML = [1,2,3,4,5,6,7,8].map(n=>
+      `<div class="level-card" onclick="selectLevel('${n}')">
+        <div class="num">${n}</div><div class="lbl">${LEVEL_LABELS[n-1]}</div></div>`).join("");
+  } else cl.style.display="none";
+
+  // lessons
+  const clz = document.getElementById("cardLessons");
+  if (state.lessons && state.lessons.length) {
+    clz.style.display="block";
+    document.getElementById("lvlNum").textContent = state.level_id;
+    document.getElementById("jLessons").innerHTML = state.lessons.map((l,i)=>{
+      const cls = i<state.lesson_index?"done":(i===state.lesson_index?"active":"");
+      const dot = i<state.lesson_index?"done":(i===state.lesson_index?"active":"");
+      return `<div class="lesson-row ${cls}"><span class="dot ${dot}"></span><span>Lesson ${i+1}: ${l}</span></div>`;
+    }).join("");
+  } else clz.style.display="none";
+
+  // current exercise
+  const ce = document.getElementById("cardExercise");
+  if (state.exercises && state.exercises.length && state.phase==="EXERCISE") {
+    ce.style.display="block";
+    const idx = state.exercise_index||0;
+    const ex = state.exercises[idx];
+    const word = ex?.content?.target_word || ex?.content?.expected_response || "";
+    document.getElementById("exProgress").textContent = `(${idx+1} of ${state.exercises.length})`;
+    document.getElementById("jExercise").innerHTML = `
+      <div class="ex-card">
+        <span class="diffpill ${ex?.difficulty||'medium'}">${(ex?.difficulty||'').toUpperCase()}</span>
+        <span class="status"> ${ex?.type||""} · target: ${ex?.target_parameter||""}</span>
+        <div class="status" style="margin-top:6px">${ex?.content?.instruction||""}</div>
+        <div class="word">${word}</div>
+        <div class="status" style="font-style:italic">🧠 ${ex?.rationale||""}</div>
+        <div class="progress-bar"><div class="progress-fill" style="width:${((idx)/state.exercises.length)*100}%"></div></div>
+      </div>`;
+  } else ce.style.display="none";
+}
+
+async function startJourney() {
+  try {
+    render(await call("POST","/api/v1/journey/start",{
+      domain:document.getElementById("jDomain").value,
+      grade:document.getElementById("jGrade").value,
+      age:parseInt(document.getElementById("jAge").value),
+      language:document.getElementById("jLang").value
+    }));
+  } catch(e){ alert("Error: "+e.message); }
+}
+
+async function refreshState(){ try{ render(await call("GET","/api/v1/journey/state")); }catch(e){ alert(e.message);} }
+
+async function selectLevel(n) {
+  document.getElementById("jLevels").innerHTML = "<div class='status'>Agent generating lessons + first exercises for Level "+n+"...</div>";
+  try { render(await call("POST",`/api/v1/journey/select-level/${n}`,{})); }
+  catch(e){ alert("Error: "+e.message); }
+}
+
+async function submitAudio() {
+  const f = document.getElementById("jAudioFile");
+  if (!f.files.length){ alert("Choose audio"); return; }
+  document.getElementById("audioStatus").textContent="Uploading + transcribing + scoring...";
+  try {
+    const fd=new FormData(); fd.append("file",f.files[0]);
+    const out = await call("POST","/api/v1/journey/submit-audio",fd,true);
+    document.getElementById("audioStatus").innerHTML = `<span class="ok">✓ heard: "${out.transcript}"</span>`;
+    render(out.state);
+  } catch(e){ document.getElementById("audioStatus").innerHTML=`<span class="err">${e.message}</span>`; }
+}
+
+let rec=null, recording=false, chunks=[];
+async function toggleRec() {
+  const b=document.getElementById("jRecBtn");
+  if(!recording){
+    const stream=await navigator.mediaDevices.getUserMedia({audio:true});
+    chunks=[]; rec=new MediaRecorder(stream,{mimeType:"audio/webm"});
+    rec.ondataavailable=e=>chunks.push(e.data);
+    rec.onstop=async()=>{
+      const file=new File([new Blob(chunks,{type:"audio/webm"})],"r.webm",{type:"audio/webm"});
+      document.getElementById("audioStatus").textContent="Processing...";
+      try{ const fd=new FormData(); fd.append("file",file);
+        const out=await call("POST","/api/v1/journey/submit-audio",fd,true);
+        document.getElementById("audioStatus").innerHTML=`<span class="ok">✓ "${out.transcript}"</span>`;
+        render(out.state);
+      }catch(e){ document.getElementById("audioStatus").innerHTML=`<span class="err">${e.message}</span>`; }
+    };
+    rec.start(); recording=true; b.textContent="■ Stop";
+  } else { rec.stop(); rec.stream.getTracks().forEach(t=>t.stop()); recording=false; b.textContent="🎤 Record"; }
+}
+
+async function metaDecide() {
+  const o=document.getElementById("metaOut"); o.style.display="block"; o.textContent="Asking orchestrator...";
+  try{ o.textContent=JSON.stringify(await call("POST","/api/v1/journey/meta-decide",{}),null,2); }
+  catch(e){ o.textContent="ERROR: "+e.message; }
+}
+</script>
+</body>
+</html>

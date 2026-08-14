@@ -14,20 +14,15 @@ logger = structlog.get_logger()
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     """Application lifespan: startup and shutdown."""
-    import asyncio
-    from app.agent.service import agent_service
+    from app.config import settings
 
     logger.info("Starting application", env=settings.app_env)
     await init_db()
 
-    # Start agent background service
-    agent_task = asyncio.create_task(agent_service.run_agent_loop())
+    # Background agent disabled — orchestrator handles progression now
+    # agent_task = asyncio.create_task(agent_service.run_agent_loop())
 
     yield
-
-    # Stop agent
-    await agent_service.stop()
-    agent_task.cancel()
 
     await close_db()
     logger.info("Application shutdown complete")
@@ -54,13 +49,14 @@ def create_app() -> FastAPI:
     )
 
     # Register routers
-    from app.api.routers import profile, assessment, streaming, progression, training
+    from app.api.routers import profile, assessment, streaming, progression, training, journey
 
     app.include_router(profile.router, prefix="/api/v1", tags=["Profile"])
     app.include_router(assessment.router, prefix="/api/v1", tags=["Assessment"])
     app.include_router(streaming.router, prefix="/ws", tags=["Streaming"])
     app.include_router(progression.router, prefix="/api/v1", tags=["Progression"])
     app.include_router(training.router, prefix="/api/v1", tags=["Training"])
+    app.include_router(journey.router, prefix="/api/v1", tags=["Journey (Orchestrated)"])
 
     @app.get("/health", tags=["Health"])
     async def health_check():

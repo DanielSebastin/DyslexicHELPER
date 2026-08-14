@@ -43,8 +43,13 @@ DIFFICULTY PER EXERCISE:
 - Trending UP or flat -> maintain or decrease difficulty
 - Set "difficulty": "easy" | "medium" | "hard" accordingly
 
-Each exercise must be readable aloud by a child for voice assessment. The
-content.target_word or content.expected_response is what the child will read aloud.
+CRITICAL OUTPUT RULES for expected_response / target_word:
+- MUST be a real, readable sentence (3-10 words) that a child reads aloud.
+- MUST be domain-relevant and age-appropriate.
+- NEVER include meta-commentary, explanations, or reasoning as the sentence.
+- NEVER include text like "does not fit", "is not appropriate", "this targets".
+- The sentence must make sense when read aloud by a child (e.g. "The rocket flew past the moon").
+- If you cannot think of a domain-relevant sentence, use a simple everyday sentence.
 
 Return ONLY valid JSON, no markdown:
 {{
@@ -65,12 +70,18 @@ Return ONLY valid JSON, no markdown:
   ]
 }}
 
-Generate 3 to 4 exercises.
+Generate between 3 and 5 unique exercises.
+CRITICAL RULES:
+- Each exercise MUST have a DIFFERENT expected_response sentence. NO REPEATS.
+- Escalate difficulty across exercises (first easiest, last hardest).
+- Each sentence must be UNIQUE — different words, different structure.
+- Vary the exercise type across exercises (don't repeat the same type).
 
 lesson_name: {lesson_name}
 focus_parameters: {focus_parameters}
 parameter_scores: {parameter_scores}
-parameter_history: {parameter_history}"""
+parameter_history: {parameter_history}
+difficulty_level: {level} (1=easiest .. 8=hardest — scale baseline difficulty to this)"""
 
 
 def generate_level_lessons(level_id: str, focus_parameters: list[str]) -> dict:
@@ -96,11 +107,15 @@ def generate_exercises(
     parameter_scores: dict,
     parameter_history: dict,
     source_text: str | None = None,
+    level: str = "1",
+    domain: str = "",
 ) -> dict:
     """Call the Exercise Generator to produce exercises for a lesson.
 
     If source_text is provided (from an uploaded PDF via Textract), exercises
     are grounded in that material — target words/sentences are drawn from it.
+    The `level` (1-8) scales baseline difficulty.
+    The `domain` ensures exercises are domain-specific.
     """
     import json as _json
 
@@ -109,7 +124,17 @@ def generate_exercises(
         focus_parameters=_json.dumps(focus_parameters),
         parameter_scores=_json.dumps(parameter_scores),
         parameter_history=_json.dumps(parameter_history),
+        level=level,
     )
+
+    # Domain context — make exercises domain-specific
+    if domain:
+        prompt += (
+            f"\n\nDOMAIN CONTEXT: The user is studying '{domain}'. "
+            f"All exercise sentences MUST be related to {domain}. "
+            f"Do NOT use generic sentences like 'the cat sat on the mat'. "
+            f"Use vocabulary, topics, and scenarios from {domain}."
+        )
 
     if source_text:
         prompt += (
@@ -121,12 +146,46 @@ def generate_exercises(
             "TEXT:\n" + source_text[:2000]
         )
 
-    output = invoke_nova(prompt, max_tokens=900, temperature=0.5)
+    output = invoke_nova(prompt, max_tokens=900, temperature=0.65)
     result = extract_json(output)
 
     exercises = result.get("exercises", [])
     if not isinstance(exercises, list) or len(exercises) < 1:
         raise ValueError(f"Exercise generator returned no exercises: {result}")
+
+    # Enforce 3-5 exercises
+    exercises = exercises[:5]
+
+    # Deduplicate: if LLM repeated sentences, drop duplicates and keep unique
+    seen_texts: set[str] = set()
+    unique_exercises: list[dict] = []
+    for ex in exercises:
+        content = ex.get("content", {})
+        target = (content.get("expected_response") or content.get("target_word") or "").strip().lower()
+        if target and target not in seen_texts:
+            seen_texts.add(target)
+            unique_exercises.append(ex)
+        elif not target:
+            unique_exercises.append(ex)
+    exercises = unique_exercises[:5]
+
+    # Enforce minimum word count in target text (Transcribe needs 3+ words)
+    # Also filter out LLM meta-commentary that leaked into the content
+    BAD_PHRASES = ["does not fit", "not appropriate", "this targets", "is not relevant",
+                   "doesn't fit", "cannot be used", "not suitable"]
+    for ex in exercises:
+        content = ex.get("content", {})
+        target = content.get("expected_response") or content.get("target_word") or ""
+        # Check for meta-commentary
+        if any(bp in target.lower() for bp in BAD_PHRASES):
+            # Replace with a safe fallback
+            content["expected_response"] = "The child walked to school today"
+            content["target_word"] = "The child walked to school today"
+        elif len(target.split()) < 3:
+            # Pad single words into a readable phrase
+            word = target.strip()
+            content["expected_response"] = f"Please say the word {word} clearly"
+            content["target_word"] = f"Please say the word {word} clearly"
 
     return {
         "lesson_name": lesson_name,

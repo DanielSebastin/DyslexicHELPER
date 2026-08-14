@@ -45,6 +45,7 @@ output.json
 # AWS / local artifacts
 *.pem
 *.key
+*.zip
 
 # Alembic local
 # (keep versions/ but ignore any local sqlite)
